@@ -4,26 +4,23 @@
 bool MyLevelEditorLayer::init(GJGameLevel* level, bool noUI) {
     m_fields->m_rodBallIndex = utils::random::generate(1, 4);
 
-	if (!LevelEditorLayer::init(level, noUI)) return false;
-
-    setupAudioEffects();
-    for (const auto& object : m_objects->asExt<GameObject*>()) {
-        if (object->m_usesAudioScale) m_fields->m_pulsingObjects.push_back(object);
+	if (LevelEditorLayer::init(level, noUI)) {
+        setupAudioEffects();
+        return true;
     }
 
-    return true;
+    return false;
 }
 
 void MyLevelEditorLayer::updateEditor(float dt) {
     LevelEditorLayer::updateEditor(dt);
 
     const auto fields = m_fields.self();
-
     if (!m_editorUI->m_isPlayingMusic && m_playbackMode != PlaybackMode::Playing) {
         if (fields->m_wasPulsing) {
-            for (const auto& object : fields->m_pulsingObjects) {
-                if (!object->m_hasNoAudioScale) {
-                    object->setRScale(1.0f);
+            for (const auto& object : m_objects->asExt<GameObject*>()) {
+                if (object->m_usesAudioScale) {
+                    object->resetRScaleForced();
                 }
             }
 
@@ -34,7 +31,6 @@ void MyLevelEditorLayer::updateEditor(float dt) {
     }
 
     fields->m_wasPulsing = true;
-    if (fields->m_AEL) fields->m_AEL->audioStep(dt);
 
     const auto fmod = FMODAudioEngine::get();
     auto scale = 0.0f;
@@ -42,11 +38,12 @@ void MyLevelEditorLayer::updateEditor(float dt) {
     if (fmod->m_metering) {
         scale = fmod->getMeteringValue();
     } else if (fields->m_AEL) {
+        fields->m_AEL->audioStep(dt);
         scale = fields->m_AEL->m_audioScale;
     }
 
-    for (const auto& object : fields->m_pulsingObjects) {
-        if (!object->m_unk3F8 && !object->m_hasNoAudioScale) {
+    for (const auto& object : m_activeObjects) {
+        if (object->m_usesAudioScale && !object->m_unk3F8 && !object->m_hasNoAudioScale) {
             object->m_customAudioScale
                 ? object->setRScale(object->m_minAudioScale + ((scale - 0.1f) * (object->m_maxAudioScale - object->m_minAudioScale)))
                 : object->setRScale(scale);
@@ -84,19 +81,7 @@ void MyLevelEditorLayer::removeSpecial(GameObject* object) {
     }
 }
 
-GameObject* MyLevelEditorLayer::createObject(int key, CCPoint position, bool noUndo) {
-    const auto ret = LevelEditorLayer::createObject(key, position, noUndo);
-    if (ret && ret->m_usesAudioScale) m_fields->m_pulsingObjects.push_back(ret);
-    return ret;
-}
-
-void MyLevelEditorLayer::removeObject(GameObject* object, bool noUndo) {
-    std::erase(m_fields->m_pulsingObjects, object);
-    LevelEditorLayer::removeObject(object, noUndo);
-}
-
 void MyLevelEditorLayer::setupAudioEffects() {
-    const auto audioTrack = m_level->m_audioTrack;
     const auto fmod = FMODAudioEngine::get();
     const auto fields = m_fields.self();
 
@@ -105,10 +90,10 @@ void MyLevelEditorLayer::setupAudioEffects() {
         fields->m_AEL = nullptr;
     }
 
-    if (m_level->m_songID > 0 || audioTrack > 19) {
+    if (m_level->m_songID > 0 || m_level->m_audioTrack > 19) {
         fmod->enableMetering();
     } else {
         fmod->disableMetering();
-        m_objectLayer->addChild(fields->m_AEL = AudioEffectsLayer::create(LevelTools::getAudioString(audioTrack)));
+        m_objectLayer->addChild(fields->m_AEL = AudioEffectsLayer::create(LevelTools::getAudioString(m_level->m_audioTrack)));
     }
 }
